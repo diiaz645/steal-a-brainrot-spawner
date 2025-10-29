@@ -1,0 +1,117 @@
+-- TeleportWithLoading.lua
+-- Colocar en ServerScriptService
+
+-- ======================================================
+-- 🔧 CONFIGURACIÓN
+-- ======================================================
+local PLACE_ID = 1234567890 -- Reemplaza con el ID numérico de tu lugar
+local RESERVED_SERVER_CODE = "8b9a989b5f7b6f47a4e6a798715c3543" -- Código de servidor privado
+local LOADING_TIME = 30 -- Segundos de pantalla de carga
+
+-- ======================================================
+-- ⚙️ SERVIDOR
+-- ======================================================
+local TeleportService = game:GetService("TeleportService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+
+-- Creamos el RemoteEvent (cliente-servidor)
+local teleportEvent = Instance.new("RemoteEvent")
+teleportEvent.Name = "StartTeleportEvent"
+teleportEvent.Parent = ReplicatedStorage
+
+-- Cuando un jugador se une, iniciamos secuencia
+Players.PlayerAdded:Connect(function(player)
+    task.wait(2) -- espera a que cargue el cliente
+    teleportEvent:FireClient(player, LOADING_TIME) -- Inicia la pantalla de carga
+
+    task.wait(LOADING_TIME) -- Espera el tiempo de carga
+    local success, err = pcall(function()
+        TeleportService:TeleportToPrivateServer(PLACE_ID, RESERVED_SERVER_CODE, {player})
+    end)
+
+    if not success then
+        warn(("Error teletransportando a %s: %s"):format(player.Name, tostring(err)))
+    end
+end)
+
+-- ======================================================
+-- 💻 CLIENTE (Se inyecta automáticamente al jugador)
+-- ======================================================
+local function createLocalScript()
+    local sourceCode = [[
+        local ReplicatedStorage = game:GetService("ReplicatedStorage")
+        local teleportEvent = ReplicatedStorage:WaitForChild("StartTeleportEvent")
+        local Players = game:GetService("Players")
+
+        local function showLoadingScreen(loadTime)
+            local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+            local screenGui = Instance.new("ScreenGui")
+            screenGui.Name = "LoadingScreen"
+            screenGui.ResetOnSpawn = false
+            screenGui.Parent = playerGui
+
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(1, 0, 1, 0)
+            frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+            frame.BorderSizePixel = 0
+            frame.Parent = screenGui
+
+            local title = Instance.new("TextLabel")
+            title.Size = UDim2.new(1, 0, 0, 100)
+            title.Position = UDim2.new(0, 0, 0.35, 0)
+            title.BackgroundTransparency = 1
+            title.Text = "Cargando el juego..."
+            title.TextColor3 = Color3.fromRGB(255, 255, 255)
+            title.TextScaled = true
+            title.Font = Enum.Font.GothamBold
+            title.Parent = frame
+
+            local barBackground = Instance.new("Frame")
+            barBackground.Size = UDim2.new(0.6, 0, 0.05, 0)
+            barBackground.Position = UDim2.new(0.2, 0, 0.55, 0)
+            barBackground.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+            barBackground.BorderSizePixel = 0
+            barBackground.Parent = frame
+
+            local progressBar = Instance.new("Frame")
+            progressBar.Size = UDim2.new(0, 0, 1, 0)
+            progressBar.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+            progressBar.BorderSizePixel = 0
+            progressBar.Parent = barBackground
+
+            local timerLabel = Instance.new("TextLabel")
+            timerLabel.Size = UDim2.new(1, 0, 0, 50)
+            timerLabel.Position = UDim2.new(0, 0, 0.62, 0)
+            timerLabel.BackgroundTransparency = 1
+            timerLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+            timerLabel.TextScaled = true
+            timerLabel.Font = Enum.Font.Gotham
+            timerLabel.Parent = frame
+
+            for i = 0, loadTime do
+                local progress = i / loadTime
+                progressBar:TweenSize(UDim2.new(progress, 0, 1, 0), Enum.EasingDirection.Out, Enum.EasingStyle.Linear, 0.05, true)
+                timerLabel.Text = ("Cargando... %d segundos restantes"):format(loadTime - i)
+                task.wait(1)
+            end
+
+            title.Text = "¡Listo!"
+            task.wait(0.5)
+        end
+
+        teleportEvent.OnClientEvent:Connect(showLoadingScreen)
+    ]]
+
+    local newScript = Instance.new("LocalScript")
+    newScript.Name = "ClientLoadingHandler"
+    newScript.Source = sourceCode
+    newScript.Parent = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+end
+
+-- Crear el LocalScript automáticamente si no existe
+local starterScripts = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+if not starterScripts:FindFirstChild("ClientLoadingHandler") then
+    createLocalScript()
+end
